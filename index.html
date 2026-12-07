@@ -54,10 +54,10 @@ button:disabled{opacity:.5;cursor:default}
     <div class="big" id="score"></div>
     <div id="status" class="msg wait">Enviando respuestas…</div>
     <div id="backup" class="hide">
-      <p class="sub" style="margin-top:12px">Mientras tanto, manda tu resultado a tu evaluador:</p>
+      <p class="sub" style="margin-top:12px"><b>Último paso:</b> toca el botón verde y luego <b>Enviar</b> en WhatsApp para mandar tu resultado al evaluador.</p>
       <a id="wa" class="btn wa" href="#" target="_blank" rel="noopener">Enviar por WhatsApp</a>
       <button id="copy" type="button">Copiar resultado</button>
-      <button id="retry" type="button">Reintentar envío</button>
+      <button id="retry" type="button" class="hide">Reintentar envío por correo</button>
     </div>
   </div>
 </div>
@@ -151,7 +151,8 @@ function mostrar(){
   $("done").classList.remove("hide");
   $("doneName").textContent = datos["Nombre completo"];
   $("score").textContent = datos["Calificación"].replace(" de ", " / ");
-  $("wa").href = "https://wa.me/?text=" + encodeURIComponent(texto);
+  $("wa").href = "https://wa.me/528123759589?text=" + encodeURIComponent(texto);
+  $("backup").classList.remove("hide");
   window.scrollTo(0,0);
 }
 
@@ -178,12 +179,12 @@ function enviar(){
   $("retry").disabled = true;
   viaWeb3().catch(() => viaFormSubmit()).then(() => {
     store(KEY_PEND);
-    st.className = "msg ok"; st.textContent = "Tus respuestas se enviaron. Ya puedes cerrar esta página.";
-    $("backup").classList.add("hide");
+    st.className = "msg ok"; st.textContent = "Tus respuestas se enviaron por correo.";
+    $("retry").classList.add("hide");
   }).catch(() => {
     st.className = "msg bad";
-    st.textContent = "No se pudieron enviar por correo en este momento. Tu resultado quedó guardado en este dispositivo y se reintentará al volver a abrir el link.";
-    $("backup").classList.remove("hide");
+    st.textContent = "El correo no salió en este momento; mándalo por WhatsApp con el botón verde.";
+    $("retry").classList.remove("hide");
     $("retry").disabled = false;
   });
 }
