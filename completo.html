@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examen de Terapia Respiratoria</title>
+<style>
+:root{--bg:#f4f7f9;--card:#fff;--ink:#14212b;--muted:#5b6b78;--pri:#0b6e8a;--ok:#1f8a4c;--bad:#c62828;--warn:#e08a00;--line:#d9e2e8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:26px;line-height:1.15;margin:8px 0 6px}
+p.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+label.f{display:block;font-weight:600;margin-bottom:6px}
+input[type=text]{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:8px}
+button,.btn{display:inline-block;font-size:16px;font-weight:600;padding:12px 20px;border:0;border-radius:8px;background:var(--pri);color:#fff;cursor:pointer;min-height:44px;text-decoration:none;margin:4px}
+button:disabled{opacity:.5;cursor:default}
+.bar{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 16px;font-weight:600}
+.bar.low{background:var(--bad)}
+#time{font-size:22px;font-variant-numeric:tabular-nums}
+.sec{font-size:13px;font-weight:700;color:var(--pri);margin-bottom:4px}
+.q{font-weight:600;margin-bottom:10px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer}
+.opt:hover{border-color:var(--pri)}
+.opt input{margin-top:4px;width:18px;height:18px;flex:none}
+.hide{display:none}
+.big{font-size:40px;font-weight:700;margin:6px 0}
+.msg{padding:12px;border-radius:8px;margin-top:10px}
+.msg.ok{background:#e6f4ec;color:var(--ok)}.msg.bad{background:#fdeaea;color:var(--bad)}.msg.wait{background:#fff4e0;color:var(--warn)}
+</style>
+</head>
+<body>
+<div id="bar" class="bar hide"><span id="who"></span><span>⏱ <span id="time">12:00</span></span></div>
+<div class="wrap">
+  <h1>Examen de Terapia Respiratoria</h1>
+  <p class="sub">Oxigenoterapia (puntas nasales, mascarilla simple, mascarilla con reservorio), HME con O₂ en traqueostomía, alto flujo y ventilación mecánica. 59 preguntas.</p>
+
+  <div id="start" class="card">
+    <label class="f" for="nombre">Nombre completo</label>
+    <input id="nombre" type="text" autocomplete="name" placeholder="Nombre(s) y apellidos">
+    <p class="sub" style="margin-top:12px">Tienes <b>12 minutos</b>. El tiempo empieza al presionar “Comenzar” y no se puede pausar. Al terminar el tiempo, el examen se envía solo con lo que hayas contestado.</p>
+    <button id="go" disabled>Comenzar examen</button>
+    <div id="lock" class="msg bad hide">Este examen ya se contestó desde este dispositivo.</div>
+  </div>
+
+  <form id="exam" class="hide"></form>
+  <div id="sendBox" class="hide" style="text-align:center"><button id="send" type="button">Enviar respuestas</button></div>
+
+  <div id="done" class="card hide" style="text-align:center">
+    <div id="doneName"></div>
+    <div>Calificación</div>
+    <div class="big" id="score"></div>
+    <div id="status" class="msg wait">Enviando respuestas…</div>
+    <div id="backup" class="hide">
+      <button id="retry" type="button">Reintentar envío</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const EMAIL = "terapiarespiratoria08@gmail.com";
+const WEB3_KEY = "90f3f460-ab3c-47ee-b380-9230cd04ce1f";
+const MINUTOS = 12;
+const Q = [["Puntas nasales", "¿Cuál es el flujo máximo habitual de las puntas nasales convencionales en un adulto?", ["8 L/min", "6 L/min", "10 L/min", "4 L/min"], 1], ["Puntas nasales", "¿Qué FiO2 aproximada recibe un paciente con puntas nasales a 3 L/min?", ["36–37%", "28–29%", "40–41%", "32–33%"], 3], ["Puntas nasales", "¿Por qué las puntas nasales entregan una FiO2 variable?", ["El paciente mezcla el O2 con aire ambiente según cómo respira", "La cánula entrega O2 solo durante la fase espiratoria del ciclo", "El humidificador de burbuja reduce la concentración de O2 que se entrega al paciente", "El flujómetro de pared pierde precisión por debajo de 2 L/min"], 0], ["Puntas nasales", "¿Cuándo se recomienda humidificar el O2 por puntas nasales?", ["Siempre, aunque sea a 1 L/min, para prevenir epistaxis", "Nunca, porque el humidificador aumenta el riesgo de infección", "Solo si el paciente tiene secreciones espesas confirmadas", "Con flujos mayores de ~4 L/min o si hay resequedad de mucosa"], 3], ["Puntas nasales", "Paciente con EPOC hipercápnico con puntas a 4 L/min, SpO2 98% y cada vez más somnoliento. ¿Qué haces?", ["Avisar al médico y titular el O2 a una SpO2 de 88–92%", "Mantener igual, ya que una SpO2 alta lo protege de hipoxia", "Cambiar a mascarilla con reservorio para asegurar oxigenación", "Subir el flujo a 6 L/min para mejorar el estado de alerta"], 0], ["Puntas nasales", "¿Dónde aparecen con más frecuencia lesiones por presión por puntas nasales?", ["Narinas, tabique y región retroauricular", "Comisuras labiales y mucosa de la encía", "Conjuntivas y párpados por el flujo seco", "Región occipital y parte alta del cuello"], 0], ["Puntas nasales", "Un paciente con puntas nasales respira por la boca. ¿Qué es correcto?", ["Recibe más O2 porque la boca abierta reduce la resistencia", "Solo recibe O2 si el flujo se aumenta por encima de 6 L/min", "Aún recibe O2, porque la nasofaringe sirve de reservorio", "No recibe O2 y se debe cambiar de inmediato a mascarilla simple"], 2], ["Puntas nasales", "¿Qué se verifica antes de colocar las puntas nasales?", ["Paciente en ayuno y con la cabecera a 0 grados", "Permeabilidad nasal, toma de O2 correcta y flujo prescrito", "Humidificador lleno con agua de la llave hasta el borde", "Permeabilidad nasal, toma de aire comprimido y flujo máximo"], 1], ["Puntas nasales", "¿Cómo se clasifican las puntas nasales convencionales?", ["Alto flujo con FiO2 fija", "Alto flujo con FiO2 variable", "Bajo flujo con FiO2 variable", "Bajo flujo con FiO2 fija"], 2], ["Puntas nasales", "Paciente con puntas a 6 L/min, SpO2 86% y FR 30. ¿Cuál es la conducta correcta?", ["Esperar a que se tranquilice, porque la ansiedad baja la SpO2", "Subir las puntas a 10 L/min y revalorar en una hora", "Agregar un segundo humidificador para mejorar la entrega", "Avisar al médico y escalar a un dispositivo de mayor FiO2"], 3], ["Mascarilla simple", "¿Cuál es el rango de flujo de la mascarilla simple?", ["10–15 L/min", "5–10 L/min", "2–6 L/min", "4–8 L/min"], 1], ["Mascarilla simple", "¿Por qué la mascarilla simple se usa con al menos 5 L/min?", ["Para que la bolsa reservorio se mantenga inflada", "Para lavar el CO2 exhalado y evitar que se reinhale", "Para que el humidificador produzca suficiente vapor", "Para que el adaptador Venturi arrastre aire ambiente"], 1], ["Mascarilla simple", "¿Qué FiO2 aproximada da la mascarilla simple?", ["60–90%", "35–50%", "24–35%", "50–70%"], 1], ["Mascarilla simple", "¿Para qué sirven los orificios laterales de la mascarilla simple?", ["Permiten conectar un nebulizador durante la oxigenoterapia", "Mantienen una presión positiva al final de la espiración", "Dejan salir el aire exhalado y entrar aire ambiente", "Regulan la FiO2 según el color del adaptador colocado"], 2], ["Mascarilla simple", "¿Cómo se coloca correctamente la mascarilla simple?", ["Nariz y boca, pinza moldeada al puente nasal, liga sin lastimar", "Sobre nariz y boca, con la pinza nasal abierta para ventilar mejor", "Solo sobre la nariz, dejando la boca libre para hablar y comer", "Sobre nariz y boca, con la liga muy ajustada para eliminar toda fuga"], 0], ["Mascarilla simple", "Se necesita una FiO2 exacta y fija en un paciente con EPOC. ¿Qué mascarilla se prefiere?", ["Mascarilla con reservorio", "Mascarilla de reinhalación parcial", "Mascarilla simple", "Mascarilla Venturi"], 3], ["Mascarilla simple", "Paciente con mascarilla simple y náusea con riesgo de vómito. ¿Qué es lo correcto?", ["Cabecera elevada, vigilarlo y retirar la mascarilla si vomita", "Fijar la mascarilla con cinta para que no se mueva al vomitar", "Cambiar a mascarilla con reservorio, porque sus válvulas unidireccionales impiden la aspiración", "Cabecera a 0° y subir el flujo para proteger la vía aérea"], 0], ["Mascarilla simple", "¿Cómo se maneja la oxigenoterapia con mascarilla simple durante la comida?", ["Levantar la mascarilla entre cada bocado y volver a colocarla de inmediato al tragar", "Subir el flujo a 10 L/min antes de comer y luego retirarla", "Retirar el O2 mientras come, porque solo son unos minutos", "Cambiar a puntas nasales mientras come, vigilando SpO2"], 3], ["Mascarilla simple", "¿Cuál de estos hallazgos indica que la mascarilla simple ya no es suficiente?", ["SpO2 bajo meta y tiraje a 10 L/min", "SpO2 en meta, FR de 22 y habla en frases completas", "SpO2 en meta y la mascarilla se empaña al exhalar", "SpO2 en meta, con resequedad de boca y nariz"], 0], ["Mascarilla simple", "¿Qué diferencia hay entre la mascarilla simple y las puntas nasales?", ["Ambas dan una FiO2 fija si se usa humidificador", "La mascarilla da FiO2 fija y las puntas FiO2 variable", "La mascarilla da más FiO2, pero exige ≥ 5 L/min", "Las puntas dan más FiO2 si se usan a más de 6 L/min"], 2], ["Mascarilla con reservorio", "¿Con qué flujo se usa la mascarilla con reservorio (no recirculante)?", ["5–8 L/min", "6–10 L/min", "10–15 L/min", "15–25 L/min"], 2], ["Mascarilla con reservorio", "¿Qué FiO2 aproximada puede dar la mascarilla con reservorio?", ["35–50%", "40–60%", "100% constante", "60–90%"], 3], ["Mascarilla con reservorio", "¿Qué se hace antes de colocar la mascarilla con reservorio al paciente?", ["Colocar la mascarilla y abrir el O2 hasta que la bolsa se infle", "Prellenar la bolsa ocluyendo la válvula entre bolsa y mascarilla", "Ajustar el flujo a 6 L/min y subirlo según la tolerancia", "Vaciar la bolsa para que al inicio inhale aire ambiente"], 1], ["Mascarilla con reservorio", "¿Cómo debe comportarse la bolsa reservorio durante la inspiración?", ["Se infla en la inspiración y se vacía en la espiración", "Permanece totalmente inflada, sin moverse en todo el ciclo", "Se desinfla parcialmente, sin colapsarse por completo", "Se colapsa por completo y se vuelve a llenar al exhalar"], 2], ["Mascarilla con reservorio", "¿Cuál es la función de las válvulas unidireccionales de la mascarilla no recirculante?", ["Evitan que lo exhalado entre a la bolsa y limitan el aire ambiente", "Liberan presión cuando la bolsa se sobredistiende por exceso de flujo", "Permiten que el aire exhalado regrese a la bolsa para ahorrar oxígeno", "Regulan la FiO2 según la frecuencia respiratoria del paciente"], 0], ["Mascarilla con reservorio", "¿En qué situación está indicada típicamente la mascarilla con reservorio?", ["Paciente con traqueostomía que respira sin asistencia", "Oxigenoterapia prolongada en casa para pacientes crónicos", "Hipoxemia leve en EPOC estable con retención de CO2", "Hipoxemia grave aguda, por tiempo corto"], 3], ["Mascarilla con reservorio", "La bolsa reservorio se colapsa por completo en cada inspiración. ¿Qué haces?", ["Disminuir el flujo para que la bolsa no se sobredistienda", "Aumentar el flujo y revisar conexiones y fugas", "Retirar la bolsa y dejarla como mascarilla simple", "Pedir al paciente que respire de forma más profunda"], 1], ["Mascarilla con reservorio", "¿Qué riesgo tiene mantener una FiO2 muy alta por tiempo prolongado?", ["Hipercapnia en todo paciente, sin importar su patología", "Barotrauma por presión positiva en la vía aérea", "Alcalosis metabólica y retención de líquidos", "Atelectasias por absorción y toxicidad por oxígeno"], 3], ["Mascarilla con reservorio", "¿Cómo se valora si la mascarilla con reservorio es efectiva?", ["Con el color de la bolsa y el sonido de las válvulas", "Con la temperatura de la bolsa y la humedad de la mascarilla", "SpO2, FR, trabajo respiratorio y gasometría si se indica", "Solo con la SpO2, porque la frecuencia respiratoria no cambia con este dispositivo"], 2], ["Mascarilla con reservorio", "¿Qué diferencia a la mascarilla de reinhalación parcial de la no recirculante?", ["La no recirculante no tiene bolsa y da menor FiO2", "La parcial tiene válvulas unidireccionales y da mayor FiO2", "La parcial no tiene válvulas y da menor FiO2", "Ambas tienen las mismas válvulas y la misma FiO2"], 2], ["HME + O2 en traqueostomía", "¿Dónde se conecta la HME (nariz artificial) en un paciente con traqueostomía que respira solo?", ["Dentro de la cánula interna, sustituyéndola", "Al conector de 15 mm de la cánula", "Al conector de 22 mm del estoma de la cánula externa", "Al puerto de inflado del globo de la cánula"], 1], ["HME + O2 en traqueostomía", "¿Cuál es la función principal de la HME?", ["Retener calor y humedad exhalados y devolverlos", "Agregar agua al gas inspirado desde un reservorio interno", "Aportar presión positiva para mantener abierta la vía aérea", "Calentar el gas inspirado con una resistencia eléctrica interna"], 0], ["HME + O2 en traqueostomía", "¿Cada cuándo se cambia la HME?", ["Cada 24 horas o PRN", "Solo PRN, sin horario establecido", "Cada 72 horas o PRN", "Cada 12 horas aunque esté limpia"], 0], ["HME + O2 en traqueostomía", "Paciente con HME llena de secreciones y aumento del esfuerzo respiratorio. ¿Qué haces primero?", ["Aumentar el flujo de O2 del puerto para vencer la obstrucción", "Lavar la HME con solución salina y volver a colocarla", "Retirar y cambiar la HME y valorar la necesidad de aspirar", "Desinflar el globo de la cánula para disminuir la resistencia"], 2], ["HME + O2 en traqueostomía", "¿Se puede usar la HME junto con un humidificador térmico activo?", ["Sí, porque así se alcanza la humedad absoluta ideal", "No, porque la HME se satura y aumenta la resistencia", "No, porque el humidificador anula el filtro bacteriano", "Sí, siempre que el humidificador esté a menos de 34 °C"], 1], ["HME + O2 en traqueostomía", "¿En qué paciente la HME puede no ser adecuada?", ["Alerta y con tos efectiva que moviliza secreciones", "Secreciones abundantes, espesas o con sangre", "Que deambula por el pasillo con O2 portátil", "Con secreciones escasas, fluidas y transparentes"], 1], ["HME + O2 en traqueostomía", "¿Qué haces con la HME antes de aspirar por la traqueostomía?", ["Retirarla, aspirar y lavarla antes de volver a colocarla", "Dejarla puesta y aspirar solo la boca y la nariz", "Retirarla, aspirar estéril y recolocarla o cambiarla", "Aspirar a través de la HME para no perder la humedad acumulada en el filtro"], 2], ["HME + O2 en traqueostomía", "¿Cuál es la presión recomendada del globo (cuff) de la cánula?", ["30–40 cmH2O", "10–15 cmH2O", "20–30 cmH2O", "15–20 cmH2O"], 2], ["HME + O2 en traqueostomía", "¿Cómo se ajusta el flujo de O2 conectado a la HME?", ["Según la comodidad del paciente, sin meta de SpO2", "Según indicación médica, titulando a la SpO2 meta", "Fijo en 2 L/min, sin importar la SpO2", "Al máximo del flujómetro para compensar la HME"], 1], ["Alto flujo", "¿Hasta qué flujo puede administrar la cánula nasal de alto flujo en adultos?", ["Hasta 15 L/min", "Hasta 60 L/min", "Hasta 100 L/min", "Hasta 30 L/min"], 1], ["Alto flujo", "¿Qué FiO2 permite el alto flujo?", ["21–60%, estable", "40–100%, variable", "24–50%, variable", "21–100%, estable"], 3], ["Alto flujo", "¿A qué temperatura se programa habitualmente el gas en adultos?", ["37 °C (34 °C si no tolera)", "40 °C (37 °C si no tolera)", "31 °C (28 °C si no tolera)", "Temperatura ambiente, sin calentar"], 0], ["Alto flujo", "¿Cuál es un efecto fisiológico del alto flujo?", ["Genera una PEEP alta aunque el paciente abra la boca", "Aumenta el espacio muerto y eleva la PaCO2", "Lava el espacio muerto y genera una PEEP leve", "Garantiza un volumen corriente fijo en cada respiración"], 2], ["Alto flujo", "¿Qué tamaño de cánula nasal de alto flujo se elige?", ["Que ocupe como máximo el 50% de la narina", "Que ocupe al menos el 80% de la narina", "Que selle por completo la narina", "La más pequeña disponible, sin medir la narina"], 0], ["Alto flujo", "¿Cómo se calcula el índice ROX?", ["(SpO2 × FiO2) ÷ frecuencia respiratoria", "(FiO2 / SpO2) × frecuencia respiratoria", "(PaO2 / FiO2) ÷ frecuencia cardiaca", "(SpO2 / FiO2) ÷ frecuencia respiratoria"], 3], ["Alto flujo", "¿Qué valor del índice ROX sugiere éxito del alto flujo?", ["≥ 4.88", "≤ 3.85", "≥ 2.50", "≤ 4.88"], 0], ["Alto flujo", "Al mejorar el paciente, ¿cómo se hace el destete del alto flujo?", ["Bajar flujo y FiO2 al mismo tiempo a la mitad", "Bajar primero el flujo y después la FiO2", "Bajar primero la FiO2 y después el flujo", "Bajar primero la temperatura y después el flujo"], 2], ["Alto flujo", "Hay mucha agua condensada en la tubuladura del alto flujo. ¿Qué haces?", ["Bajar la temperatura a 31 °C de forma permanente para que no se forme agua", "Desconectar la cánula del paciente cada hora y sacudir la tubuladura", "Regresar el agua condensada a la cámara del humidificador para no desperdiciarla", "Acomodar el circuito y evitar que el agua llegue al paciente"], 3], ["Alto flujo", "¿Cuál de estos hallazgos indica fracaso del alto flujo y se reporta de inmediato?", ["FR de 22, SpO2 94% con FiO2 de 40% y habla en frases completas", "Resequedad nasal leve y sensación de calor en la cara", "Ruido del equipo y algo de condensación en la tubuladura", "Taquipnea, tiraje y desaturación pese a FiO2 alta"], 3], ["Ventilación mecánica", "En ventilación protectora, ¿qué volumen corriente se recomienda?", ["6–8 mL/kg de peso predicho", "4–5 mL/kg de peso real", "6–8 mL/kg de peso real", "10–12 mL/kg de peso predicho"], 0], ["Ventilación mecánica", "¿Cuál es el límite superior recomendado de presión meseta (plateau)?", ["≤ 20 cmH2O", "≤ 30 cmH2O", "≤ 35 cmH2O", "≤ 40 cmH2O"], 1], ["Ventilación mecánica", "Paciente ventilado con sistema de succión cerrada. ¿Dónde se coloca la HMEF?", ["Entre la pieza en Y y el codo del sistema de succión cerrada", "En la rama inspiratoria, a la salida del ventilador", "En la rama espiratoria, a la entrada del ventilador", "Entre el tubo endotraqueal y el codo del sistema de succión cerrada"], 0], ["Ventilación mecánica", "¿Qué se hace con la HMEF durante una nebulización en línea?", ["Dejarla y apagar el ventilador durante la nebulización", "Duplicar la dosis para compensar lo que retiene", "Retirarla o usar bypass, porque el aerosol la satura", "Nebulizar a través de ella para humidificar el fármaco"], 2], ["Ventilación mecánica", "Suena la alarma de presión alta. ¿Cuál es una causa probable?", ["Volumen corriente bajo por una fuga en el circuito del ventilador", "Secreciones, tubo acodado o mordido, o broncoespasmo", "Flujo bajo en la toma de O2 de pared o batería baja del equipo", "Desconexión del circuito, fuga del globo o extubación accidental"], 1], ["Ventilación mecánica", "¿Cuál es la principal ventaja del sistema de succión cerrada?", ["Permite aspirar sin preoxigenar y sin vigilar la SpO2", "Aspirar sin desconectar, conservando PEEP y oxigenación", "Elimina por completo el riesgo de neumonía asociada al ventilador", "Sustituye la necesidad de cambiar la HMEF del circuito"], 1], ["Ventilación mecánica", "Paciente ventilado que se deteriora de forma súbita. ¿Qué significa la nemotecnia DOPE?", ["Desconexión, Oxigenación, Presión, Edema", "Desplazamiento, Oxigenación, Presión pico, Extubación", "Desplazamiento, Obstrucción, Neumotórax, Equipo", "Disnea, Obstrucción, Presión, Espasmo"], 2], ["Ventilación mecánica", "Al terminar de aspirar con el sistema de succión cerrada, ¿qué es lo correcto?", ["Desconectar el sistema del tubo y lavarlo con solución antes de reconectarlo", "Dejar el catéter dentro del tubo para la siguiente aspiración y bloquear la válvula", "Retirar el catéter hasta la mitad, lavarlo con agua y dejar la válvula abierta", "Retirar el catéter hasta ver la marca, lavarlo con solución y bloquear la válvula"], 3], ["Ventilación mecánica", "¿Qué paquete de medidas ayuda a prevenir la neumonía asociada al ventilador?", ["Cabecera a 30–45°, cambiar el circuito cada 24 h y aspirar cada hora", "Cabecera a 15–20°, higiene oral, sedación profunda continua y globo a 30–40 cmH2O", "Cabecera a 0°, higiene oral cada turno y globo a 10–15 cmH2O", "Cabecera a 30–45°, higiene oral, valorar sedación diaria y globo 20–30 cmH2O"], 3], ["Ventilación mecánica", "Durante la aspiración con sistema de succión cerrada en adulto, ¿qué es correcto?", ["Preoxigenar, presión de 100–150 mmHg y no más de 10–15 s por aspiración", "Sin preoxigenar, presión de 100–150 mmHg y hasta 30 s por aspiración", "Preoxigenar, presión de 100–150 mmHg y succionar al introducir el catéter", "Preoxigenar, presión de 200–250 mmHg y no más de 10–15 s por aspiración"], 0]];
+const L = "abcd";
+const KEY_DONE = "examenTR_v2_enviado", KEY_PEND = "examenTR_v2_pendiente";
+const $ = id => document.getElementById(id);
+const nombre = $("nombre"), go = $("go"), exam = $("exam");
+let timer = null, endAt = 0, finished = false, startedAt = null, datos = null, texto = "";
+
+function store(k, v){ try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v);}catch(e){} }
+function read(k){ try{ return localStorage.getItem(k);}catch(e){ return null; } }
+
+if (location.hash === "#reiniciar") { store(KEY_DONE); store(KEY_PEND); history.replaceState(null, "", location.pathname); }
+
+nombre.addEventListener("input", () => { go.disabled = nombre.value.trim().split(/\s+/).length < 2 || !!read(KEY_DONE); });
+
+function render(){
+  exam.innerHTML = Q.map((q,i) => `
+    <div class="card">
+      <div class="sec">${i+1}. ${q[0]}</div>
+      <div class="q">${q[1]}</div>
+      ${q[2].map((o,j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}"><span>${L[j]}) ${o}</span></label>`).join("")}
+    </div>`).join("");
+}
+
+function tick(){
+  const left = Math.max(0, Math.round((endAt - Date.now())/1000));
+  $("time").textContent = String(Math.floor(left/60)).padStart(2,"0") + ":" + String(left%60).padStart(2,"0");
+  if (left <= 60) $("bar").classList.add("low");
+  if (left <= 0) finish(true);
+}
+
+go.addEventListener("click", () => {
+  if (read(KEY_DONE)) return;
+  $("start").classList.add("hide");
+  $("who").textContent = nombre.value.trim();
+  $("bar").classList.remove("hide");
+  render();
+  exam.classList.remove("hide"); $("sendBox").classList.remove("hide");
+  startedAt = new Date();
+  endAt = Date.now() + MINUTOS*60*1000;
+  tick(); timer = setInterval(tick, 500);
+  window.scrollTo(0,0);
+});
+$("send").addEventListener("click", () => finish(false));
+exam.addEventListener("submit", e => e.preventDefault());
+
+function finish(porTiempo){
+  if (finished) return; finished = true;
+  clearInterval(timer);
+  let buenas = 0, contestadas = 0;
+  const detalle = {}, malas = [];
+  Q.forEach((q,i) => {
+    const sel = exam.querySelector(`input[name=q${i}]:checked`);
+    const r = sel ? +sel.value : -1;
+    if (r >= 0) contestadas++;
+    const ok = r === q[3];
+    if (ok) buenas++; else malas.push(i+1);
+    detalle[`P${String(i+1).padStart(2,"0")} (${q[0]})`] =
+      (r < 0 ? "Sin contestar" : `${L[r]}) ${ok ? "✔ Correcta" : "✘ Incorrecta"}`) + ` · correcta: ${L[q[3]]}`;
+  });
+  const usados = Math.round((Date.now() - startedAt.getTime())/1000);
+  const pct = Math.round(buenas*100/Q.length);
+  const nom = nombre.value.trim();
+  datos = Object.assign({
+    subject: `Examen Terapia Respiratoria — ${nom} — ${buenas}/${Q.length}`,
+    from_name: "Examen Terapia Respiratoria",
+    "Nombre completo": nom,
+    "Calificación": `${buenas} de ${Q.length} (${pct}%)`,
+    "Preguntas contestadas": `${contestadas} de ${Q.length}`,
+    "Tiempo usado": `${Math.floor(usados/60)} min ${usados%60} s`,
+    "Terminó": porTiempo ? "Se acabó el tiempo (envío automático)" : "Envió antes del límite",
+    "Fecha y hora": startedAt.toLocaleString("es-MX")
+  }, detalle);
+  texto = `Examen Terapia Respiratoria\nNombre: ${nom}\nCalificación: ${buenas}/${Q.length} (${pct}%)\nContestadas: ${contestadas}/${Q.length}\nTiempo: ${datos["Tiempo usado"]}\nFecha: ${datos["Fecha y hora"]}\nIncorrectas o sin contestar: ${malas.join(", ") || "ninguna"}`;
+  store(KEY_DONE, "1");
+  store(KEY_PEND, JSON.stringify({datos, texto}));
+  mostrar();
+  enviar();
+}
+
+function mostrar(){
+  exam.classList.add("hide"); $("sendBox").classList.add("hide"); $("bar").classList.add("hide"); $("start").classList.add("hide");
+  $("done").classList.remove("hide");
+  $("doneName").textContent = datos["Nombre completo"];
+  $("score").textContent = datos["Calificación"].replace(" de ", " / ");
+  window.scrollTo(0,0);
+}
+
+function post(url, body, headers){
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  return fetch(url, {method:"POST", headers, body, signal: ctl.signal})
+    .then(r => r.json()).then(r => { clearTimeout(t); if (r && (r.success === true || r.success === "true")) return true; throw new Error(r && r.message || "error"); })
+    .finally(() => clearTimeout(t));
+}
+function viaWeb3(){
+  if (!WEB3_KEY || WEB3_KEY.startsWith("__")) return Promise.reject(new Error("sin clave"));
+  return post("https://api.web3forms.com/submit", JSON.stringify(Object.assign({access_key: WEB3_KEY}, datos)), {"Content-Type":"application/json","Accept":"application/json"});
+}
+function viaFormSubmit(){
+  const fd = new FormData();
+  fd.append("_subject", datos.subject); fd.append("_template", "table"); fd.append("_captcha", "false");
+  for (const [k,v] of Object.entries(datos)) if (k !== "subject" && k !== "from_name") fd.append(k, v);
+  return post(`https://formsubmit.co/ajax/${EMAIL}`, fd, {"Accept":"application/json"});
+}
+
+function enviar(){
+  const st = $("status");
+  st.className = "msg wait"; st.textContent = "Enviando respuestas…";
+  $("retry").disabled = true;
+  viaWeb3().catch(() => viaFormSubmit()).then(() => {
+    store(KEY_PEND);
+    st.className = "msg ok"; st.textContent = "Tus respuestas se enviaron. Ya puedes cerrar esta página.";
+    $("backup").classList.add("hide");
+  }).catch(() => {
+    st.className = "msg bad";
+    st.textContent = "No se pudieron enviar en este momento. Revisa tu internet y toca Reintentar; tu resultado quedó guardado y también se reintentará al volver a abrir el link.";
+    $("backup").classList.remove("hide");
+    $("retry").disabled = false;
+  });
+}
+$("retry").addEventListener("click", enviar);
+
+const pend = read(KEY_PEND);
+if (pend) { try { ({datos, texto} = JSON.parse(pend)); finished = true; mostrar(); enviar(); } catch(e) { store(KEY_PEND); } }
+else if (read(KEY_DONE)) { $("lock").classList.remove("hide"); nombre.disabled = true; }
+}
+</script>
+</body>
+</html>
