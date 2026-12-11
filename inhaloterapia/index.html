@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examen de Inhaloterapia</title>
+<style>
+:root{--bg:#f4f7f9;--card:#fff;--ink:#14212b;--muted:#5b6b78;--pri:#0b6e8a;--ok:#1f8a4c;--bad:#c62828;--warn:#e08a00;--line:#d9e2e8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:26px;line-height:1.15;margin:8px 0 6px}
+p.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px}
+label.f{display:block;font-weight:600;margin-bottom:6px}
+input[type=text]{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:8px}
+button,.btn{display:inline-block;font-size:16px;font-weight:600;padding:12px 20px;border:0;border-radius:8px;background:var(--pri);color:#fff;cursor:pointer;min-height:44px;text-decoration:none;margin:4px}
+button:disabled{opacity:.5;cursor:default}
+.bar{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 16px;font-weight:600}
+.bar.low{background:var(--bad)}
+#time{font-size:22px;font-variant-numeric:tabular-nums}
+.sec{font-size:13px;font-weight:700;color:var(--pri);margin-bottom:4px}
+.q{font-weight:600;margin-bottom:10px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer}
+.opt:hover{border-color:var(--pri)}
+.opt input{margin-top:4px;width:18px;height:18px;flex:none}
+.hide{display:none}
+.rev{border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:8px;padding:10px 12px;margin-top:10px}
+.rev .t{font-size:13px;font-weight:700;color:var(--pri)}
+.rev .tu{color:var(--bad)}.rev .ok{color:var(--ok);font-weight:600}
+.allok{border-left-color:var(--ok)}
+.big{font-size:40px;font-weight:700;margin:6px 0}
+.msg{padding:12px;border-radius:8px;margin-top:10px}
+.msg.ok{background:#e6f4ec;color:var(--ok)}.msg.bad{background:#fdeaea;color:var(--bad)}.msg.wait{background:#fff4e0;color:var(--warn)}
+</style>
+</head>
+<body>
+<div id="bar" class="bar hide"><span id="who"></span><span>⏱ <span id="time">10:00</span></span></div>
+<div class="wrap">
+  <h1>Examen de Inhaloterapia y Soporte Ventilatorio</h1>
+  <p class="sub">Oxigenoterapia, sistemas de bajo y alto flujo (AIRVO2), humidificación, material del ventilador, VMNI y modos ventilatorios. 25 preguntas.</p>
+
+  <div id="start" class="card">
+    <label class="f" for="nombre">Nombre completo</label>
+    <input id="nombre" type="text" autocomplete="name" placeholder="Nombre(s) y apellidos">
+    <p class="sub" style="margin-top:12px">Tienes <b>10 minutos</b>. El tiempo empieza al presionar “Comenzar” y no se puede pausar. Al terminar el tiempo, el examen se envía solo con lo que hayas contestado.</p>
+    <button id="go" disabled>Comenzar examen</button>
+    <div id="lock" class="msg bad hide">Este examen ya se contestó desde este dispositivo.</div>
+  </div>
+
+  <form id="exam" class="hide"></form>
+  <div id="sendBox" class="hide" style="text-align:center"><button id="send" type="button">Enviar respuestas</button></div>
+
+  <div id="done" class="card hide" style="text-align:center">
+    <div id="doneName"></div>
+    <div>Calificación</div>
+    <div class="big" id="score"></div>
+    <div id="status" class="msg wait">Enviando respuestas…</div>
+    <div id="review" class="hide" style="text-align:left;margin-top:16px"></div>
+    <button id="again" type="button" class="hide" onclick="location.reload()">Nuevo examen (otra persona)</button>
+    <div id="backup" class="hide">
+      <button id="retry" type="button">Reintentar envío</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const EMAIL = "terapiarespiratoria08@gmail.com";
+const WEB3_KEY = "90f3f460-ab3c-47ee-b380-9230cd04ce1f";
+const MINUTOS = 10;
+const Q = [["Oxigenoterapia", "Según la presentación, ¿cuándo está indicada la oxigenoterapia?", ["SpO2 menor de 90% o PaO2 menor de 80 mmHg", "SpO2 menor de 95% o PaO2 menor de 100 mmHg", "SpO2 menor de 92% o PaO2 menor de 90 mmHg", "SpO2 menor de 80% o PaO2 menor de 70 mmHg"], 0], ["Oxigenoterapia", "¿Qué concentración de oxígeno tiene el aire ambiente?", ["21%", "25%", "30%", "16%"], 0], ["Bajo flujo", "¿Qué flujo y FiO2 maneja la cánula nasal?", ["5–10 L/min, FiO2 40–60%", "1–6 L/min, FiO2 24–35%", "1–6 L/min, FiO2 40–60%", "Hasta 15 L/min, FiO2 60–90%"], 1], ["Bajo flujo", "¿Qué flujo y FiO2 maneja la mascarilla facial simple?", ["1–6 L/min, FiO2 24–35%", "5–10 L/min, FiO2 60–90%", "10–15 L/min, FiO2 40–60%", "5–10 L/min, FiO2 40–60%"], 3], ["Bajo flujo", "¿Qué flujo y FiO2 maneja la mascarilla con reservorio?", ["Hasta 15 L/min, FiO2 40–60%", "Hasta 25 L/min, FiO2 90–100%", "Hasta 15 L/min, FiO2 60–90%", "Hasta 10 L/min, FiO2 40–60%"], 2], ["Bajo flujo", "¿Qué flujo y FiO2 entrega la mascarilla de traqueotomía?", ["2–4 L/min, FiO2 28–32%", "1–6 L/min, FiO2 24–35%", "5–10 L/min, FiO2 40–60%", "10–15 L/min, FiO2 60–90%"], 2], ["Bajo flujo", "¿Con qué flujo y por cuánto tiempo aproximado se nebuliza?", ["6–8 L/min, unos 45 minutos", "6–8 L/min, unos 15 minutos", "10–15 L/min, unos 5 minutos", "2–4 L/min, unos 30 minutos"], 1], ["Bajo flujo", "El paciente necesita nebulización pero no requiere oxígeno. ¿Con qué se nebuliza?", ["Con el AIRVO2 en modo Junior", "Con O2 a 10 L/min", "Con aire medicinal", "Con O2 a 2 L/min"], 2], ["Humidificación", "¿Cuál es un beneficio de humidificar el oxígeno?", ["Aumenta la FiO2 que recibe el paciente", "Baja la PaCO2 al lavar el espacio muerto", "Elimina la necesidad de usar flujómetro", "Evita la resequedad y ayuda a movilizar secreciones"], 3], ["Humidificación", "¿Qué puede causar el oxígeno seco en la vía aérea?", ["Neumotórax y enfisema subcutáneo", "Resequedad, irritación y sangrado nasal", "Edema, fiebre y tos productiva", "Hipercapnia, somnolencia y cefalea"], 1], ["Humidificación", "¿Para qué sirve el flujómetro de oxígeno?", ["Para humidificar y calentar el oxígeno", "Para medir la saturación de O2 del paciente", "Para filtrar bacterias del oxígeno de pared", "Para controlar con precisión el flujo de O2 al paciente"], 3], ["Alto flujo (AIRVO2)", "En el AIRVO2 modo adulto, ¿qué rango de flujo se puede programar?", ["15–100 L/min", "10–60 L/min", "2–25 L/min", "1–6 L/min"], 1], ["Alto flujo (AIRVO2)", "En el AIRVO2 modo adulto, ¿qué rango de oxígeno muestra la pantalla?", ["24–35%", "21–95%", "40–60%", "30–100%"], 1], ["Alto flujo (AIRVO2)", "¿Qué temperaturas se pueden programar en el AIRVO2 modo adulto?", ["28, 31 o 34 °C", "34, 37 o 40 °C", "31, 34 o 37 °C", "Solo 37 °C"], 2], ["Alto flujo (AIRVO2)", "¿Cómo funciona el modo Junior (pediátrico-neonatal) del AIRVO2?", ["Flujo de 2–25 L/min y temperatura fija de 37 °C", "Flujo de 10–60 L/min y temperatura de 31 a 37 °C", "Flujo de 2–25 L/min y temperatura fija de 34 °C", "Flujo de 1–6 L/min y temperatura fija de 31 °C"], 2], ["Alto flujo (AIRVO2)", "¿Cuál de estos NO forma parte del material para instalar el AIRVO2?", ["Cánula de alto flujo S, M o L", "Sistema de succión cerrado Fr 14", "Circuito para AIRVO2", "Agua inyectable"], 1], ["Alto flujo (AIRVO2)", "¿Cuándo se usa el kit de desinfección (900PT600) del AIRVO2?", ["Solo cuando el equipo marca alarma de temperatura", "Cada vez que se cambia la bolsa de agua inyectable", "Entre un paciente y otro, para reprocesar el equipo", "Cada 8 horas mientras lo usa el mismo paciente"], 2], ["Material y VMNI", "¿Qué calibre de sistema de succión cerrado se usa para armar el ventilador?", ["Fr 18", "Fr 8", "Fr 10", "Fr 14"], 3], ["Material y VMNI", "¿Cuál de estos NO se usa para el armado del ventilador?", ["Cánula nasal de alto flujo", "Circuito RT380", "Agua inyectable", "HME"], 0], ["Material y VMNI", "¿Qué hace el CPAP?", ["Da una presión constante durante todo el ciclo respiratorio", "Da dos presiones: mayor al inspirar y menor al espirar", "Da presión solo durante la inspiración del paciente", "Entrega un volumen fijo en cada respiración del paciente"], 0], ["Material y VMNI", "¿En qué pacientes es especialmente útil el BiPAP, según la presentación?", ["Apnea del sueño leve sin hipoxemia", "Paciente inconsciente sin reflejos de vía aérea", "Paciente en paro respiratorio", "EPOC o insuficiencia cardíaca congestiva"], 3], ["Modos ventilatorios", "En el modo controlado por volumen, ¿qué es fijo y qué varía?", ["El volumen tidal es fijo y la presión pico varía", "El volumen tidal y la presión pico son fijos", "La frecuencia es fija y el volumen tidal varía", "La presión es fija y el volumen tidal varía"], 0], ["Modos ventilatorios", "En el modo controlado por presión, ¿de qué depende el volumen tidal?", ["De la presión aplicada y la complacencia pulmonar", "Solo de la frecuencia respiratoria programada", "Solo del volumen que se programa en el ventilador", "De la PEEP y de la temperatura del humidificador"], 0], ["Modos ventilatorios", "¿Qué significa una relación I:E de 1:2?", ["La inspiración dura el doble que la espiración", "La inspiración y la espiración duran lo mismo", "Hay dos inspiraciones por cada espiración", "La espiración dura el doble que la inspiración"], 3], ["Modos ventilatorios", "¿Cómo funciona la presión soporte (PSV)?", ["Apoya cada esfuerzo del paciente; él marca su propio ritmo", "Mantiene una presión constante sin apoyo inspiratorio", "Entrega un volumen fijo a una frecuencia programada", "Da ventilaciones controladas aunque el paciente no respire"], 0]];
+const L = "abcd";
+const KEY_DONE = "examenTR_v3_enviado", KEY_PEND = "examenInhalo_v1_pendiente";
+const $ = id => document.getElementById(id);
+const nombre = $("nombre"), go = $("go"), exam = $("exam");
+let timer = null, endAt = 0, finished = false, startedAt = null, datos = null, texto = "";
+
+function store(k, v){ try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v);}catch(e){} }
+function read(k){ try{ return localStorage.getItem(k);}catch(e){ return null; } }
+
+if (location.hash === "#reiniciar") { store(KEY_DONE); store(KEY_PEND); history.replaceState(null, "", location.pathname); }
+
+nombre.addEventListener("input", () => { go.disabled = nombre.value.trim().split(/\s+/).length < 2; });
+
+function render(){
+  exam.innerHTML = Q.map((q,i) => `
+    <div class="card">
+      <div class="sec">${i+1}. ${q[0]}</div>
+      <div class="q">${q[1]}</div>
+      ${q[2].map((o,j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}"><span>${L[j]}) ${o}</span></label>`).join("")}
+    </div>`).join("");
+}
+
+function tick(){
+  const left = Math.max(0, Math.round((endAt - Date.now())/1000));
+  $("time").textContent = String(Math.floor(left/60)).padStart(2,"0") + ":" + String(left%60).padStart(2,"0");
+  if (left <= 60) $("bar").classList.add("low");
+  if (left <= 0) finish(true);
+}
+
+go.addEventListener("click", () => {
+  $("start").classList.add("hide");
+  $("who").textContent = nombre.value.trim();
+  $("bar").classList.remove("hide");
+  render();
+  exam.classList.remove("hide"); $("sendBox").classList.remove("hide");
+  startedAt = new Date();
+  endAt = Date.now() + MINUTOS*60*1000;
+  tick(); timer = setInterval(tick, 500);
+  window.scrollTo(0,0);
+});
+$("send").addEventListener("click", () => finish(false));
+exam.addEventListener("submit", e => e.preventDefault());
+
+function finish(porTiempo){
+  if (finished) return; finished = true;
+  clearInterval(timer);
+  let buenas = 0, contestadas = 0;
+  const detalle = {}, malas = [], revision = [];
+  Q.forEach((q,i) => {
+    const sel = exam.querySelector(`input[name=q${i}]:checked`);
+    const r = sel ? +sel.value : -1;
+    if (r >= 0) contestadas++;
+    const ok = r === q[3];
+    if (ok) buenas++; else { malas.push(i+1); revision.push([i+1, q[0], q[1], r < 0 ? "Sin contestar" : `${L[r]}) ${q[2][r]}`, `${L[q[3]]}) ${q[2][q[3]]}`]); }
+    detalle[`P${String(i+1).padStart(2,"0")} (${q[0]})`] =
+      (r < 0 ? "Sin contestar" : `${L[r]}) ${ok ? "✔ Correcta" : "✘ Incorrecta"}`) + ` · correcta: ${L[q[3]]}`;
+  });
+  const usados = Math.round((Date.now() - startedAt.getTime())/1000);
+  const pct = Math.round(buenas*100/Q.length);
+  const nom = nombre.value.trim();
+  datos = Object.assign({
+    subject: `Examen Inhaloterapia — ${nom} — ${buenas}/${Q.length}`,
+    from_name: "Examen Inhaloterapia",
+    "Nombre completo": nom,
+    "Calificación": `${buenas} de ${Q.length} (${pct}%)`,
+    "Preguntas contestadas": `${contestadas} de ${Q.length}`,
+    "Tiempo usado": `${Math.floor(usados/60)} min ${usados%60} s`,
+    "Terminó": porTiempo ? "Se acabó el tiempo (envío automático)" : "Envió antes del límite",
+    "Fecha y hora": startedAt.toLocaleString("es-MX")
+  }, detalle);
+  texto = `Examen Inhaloterapia\nNombre: ${nom}\nCalificación: ${buenas}/${Q.length} (${pct}%)\nContestadas: ${contestadas}/${Q.length}\nTiempo: ${datos["Tiempo usado"]}\nFecha: ${datos["Fecha y hora"]}\nIncorrectas o sin contestar: ${malas.join(", ") || "ninguna"}`;
+  store(KEY_PEND, JSON.stringify({datos, texto, revision}));
+  revisar(revision);
+  mostrar();
+  enviar();
+}
+
+function revisar(rev){
+  const box = $("review"); box.innerHTML = ""; box.classList.remove("hide");
+  const h = document.createElement("div"); h.className = "q";
+  h.textContent = rev.length ? `Preguntas que tuviste mal (${rev.length}):` : "¡Contestaste todas bien!";
+  box.appendChild(h);
+  for (const [n, tema, preg, tuya, buena] of rev) {
+    const d = document.createElement("div"); d.className = "rev";
+    const a = document.createElement("div"); a.className = "t"; a.textContent = `${n}. ${tema}`;
+    const b = document.createElement("div"); b.textContent = preg;
+    const c = document.createElement("div"); c.className = "tu"; c.textContent = "Tu respuesta: " + tuya;
+    const e = document.createElement("div"); e.className = "ok"; e.textContent = "Correcta: " + buena;
+    d.append(a, b, c, e); box.appendChild(d);
+  }
+}
+function mostrar(){
+  exam.classList.add("hide"); $("sendBox").classList.add("hide"); $("bar").classList.add("hide"); $("start").classList.add("hide");
+  $("done").classList.remove("hide");
+  $("doneName").textContent = datos["Nombre completo"];
+  $("score").textContent = datos["Calificación"].replace(" de ", " / ");
+  window.scrollTo(0,0);
+}
+
+function post(url, body, headers){
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  return fetch(url, {method:"POST", headers, body, signal: ctl.signal})
+    .then(r => r.json()).then(r => { clearTimeout(t); if (r && (r.success === true || r.success === "true")) return true; throw new Error(r && r.message || "error"); })
+    .finally(() => clearTimeout(t));
+}
+function viaWeb3(){
+  if (!WEB3_KEY || WEB3_KEY.startsWith("__")) return Promise.reject(new Error("sin clave"));
+  return post("https://api.web3forms.com/submit", JSON.stringify(Object.assign({access_key: WEB3_KEY}, datos)), {"Content-Type":"application/json","Accept":"application/json"});
+}
+function viaFormSubmit(){
+  const fd = new FormData();
+  fd.append("_subject", datos.subject); fd.append("_template", "table"); fd.append("_captcha", "false");
+  for (const [k,v] of Object.entries(datos)) if (k !== "subject" && k !== "from_name") fd.append(k, v);
+  return post(`https://formsubmit.co/ajax/${EMAIL}`, fd, {"Accept":"application/json"});
+}
+
+function enviar(){
+  const st = $("status");
+  st.className = "msg wait"; st.textContent = "Enviando respuestas…";
+  $("retry").disabled = true;
+  viaWeb3().catch(() => viaFormSubmit()).then(() => {
+    store(KEY_PEND);
+    st.className = "msg ok"; st.textContent = "Tus respuestas se enviaron. Ya puedes cerrar esta página.";
+    $("backup").classList.add("hide");
+    $("again").classList.remove("hide");
+  }).catch(() => {
+    st.className = "msg bad";
+    st.textContent = "No se pudieron enviar en este momento. Revisa tu internet y toca Reintentar; tu resultado quedó guardado y también se reintentará al volver a abrir el link.";
+    $("backup").classList.remove("hide");
+    $("retry").disabled = false;
+  });
+}
+$("retry").addEventListener("click", enviar);
+
+const pend = read(KEY_PEND);
+if (pend) { try { const pp = JSON.parse(pend); ({datos, texto} = pp); revisar(pp.revision || []); finished = true; mostrar(); enviar(); } catch(e) { store(KEY_PEND); } }
+
+}
+</script>
+</body>
+</html>
